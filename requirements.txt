@@ -3,6 +3,7 @@
 pywebview>=5.0
 yt-dlp>=2026.6.0   # keep recent: older versions get throttled to 360p by YouTube
 pillow>=10.0.0
+curl_cffi>=0.10    # required by yt-dlp's TikTok/Instagram extractors for browser impersonation
 
 # Packaging (.exe) — optional
 pyinstaller>=6.0.0

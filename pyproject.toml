@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "youtube-converter"
-version = "1.0.0"
+version = "1.0.1"
 description = "Desktop downloader (MP4/MP3) for YouTube and 1000+ sites — Terminal Neon Mauve UI"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -13,6 +13,7 @@ dependencies = [
     "pywebview>=5.0",
     "yt-dlp>=2026.6.0",  # keep recent: older versions get throttled to 360p by YouTube
     "pillow>=10.0.0",
+    "curl_cffi>=0.10",  # required by yt-dlp's TikTok/Instagram extractors for browser impersonation
 ]
 
 [project.optional-dependencies]
