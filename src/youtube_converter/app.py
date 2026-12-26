@@ -1,7 +1,7 @@
 """
 app.py - Application GUI (pywebview HTML/CSS/JS frontend)
 
-Renders the Terminal Neon Mauve UI with web technologies while reusing the
+Renders the « Noir braise » UI with web technologies while reusing the
 business logic (Downloader, DownloadQueue, DownloadHistory, i18n) unchanged.
 
 Launch:
@@ -252,7 +252,7 @@ def main():
         width=1280,
         height=800,
         min_size=(1100, 720),
-        background_color="#0a0a0f",
+        background_color="#050505",
     )
     api.set_window(window)
     webview.start()

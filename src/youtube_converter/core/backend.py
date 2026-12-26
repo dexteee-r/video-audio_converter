@@ -9,6 +9,8 @@ import os
 import re
 import subprocess
 import shutil
+import tempfile
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -61,6 +63,24 @@ class Downloader:
         self.status_callback = status_callback or (lambda x: None)
         self.output_dir = output_dir or self.DEFAULT_OUTPUT_DIR
         self._cancelled = False
+        self._last_report = float("-inf")   # when the UI last heard about progress
+        self._attempt = 0                   # the only attempt allowed to report
+
+    # YouTube throttles each connection (about 50 Mbit/s measured), so files are
+    # split and fetched in parallel. A fragment that is refused must fail the
+    # download: yt-dlp's default is to skip it and report success.
+    PARALLEL_OPTIONS = {
+        "concurrent_fragment_downloads": 4,
+        "skip_unavailable_fragments": False,
+        "extractor_args": {"youtube": {"formats": ["dashy"]}},
+    }
+
+    # Each progress report crosses into the window; fragments send hundreds.
+    REPORT_INTERVAL = 0.5
+
+    # YouTube sometimes refuses a whole link (403). Only a fresh one helps, and
+    # the last try drops back to one connection.
+    ATTEMPTS = 3
 
     def cancel(self):
         """Request cancellation of the current download."""
@@ -136,6 +156,11 @@ class Downloader:
             raise yt_dlp.utils.DownloadCancelled(t("backend.download_cancelled"))
 
         if d["status"] == "downloading":
+            now = time.monotonic()
+            if now - self._last_report < self.REPORT_INTERVAL:
+                return
+            self._last_report = now
+
             # Extract percentage from yt-dlp progress data
             total = d.get("total_bytes") or d.get("total_bytes_estimate")
             downloaded = d.get("downloaded_bytes", 0)
@@ -155,6 +180,20 @@ class Downloader:
         elif d["status"] == "finished":
             self.progress_callback(100.0)
             self.status_callback(t("backend.download_finished"))
+
+    @staticmethod
+    def _describe_error(error: Exception) -> str:
+        """Turn a yt-dlp failure into a message that names the real problem."""
+        # yt-dlp colours its messages and prefixes them with "ERROR: ".
+        detail = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).strip().removeprefix("ERROR: ")
+        low = detail.lower()
+        if "ffmpeg is not installed" in low:
+            return t("backend.ffmpeg_missing_video")
+        if any(s in low for s in ("private video", "video unavailable", "video is unavailable")):
+            return t("backend.download_error_private")
+        if "closed file" in low:          # a fragment was refused mid-download
+            detail = t("backend.site_refused")
+        return t("backend.download_error_site", error=detail[:300])
 
     def _sanitize_filename(self, title: str) -> str:
         """Remove or replace characters that are invalid in Windows filenames."""
@@ -321,13 +360,10 @@ class Downloader:
                 "filepath": "",
             }
 
-        # Build yt-dlp options
-        outtmpl = os.path.join(self.output_dir, filename_template)
-
-        # Base options shared by all formats
+        # Base options shared by all formats. The template stays relative so that
+        # each attempt can keep its partial files in its own folder.
         ydl_opts = {
-            "outtmpl": outtmpl,
-            "progress_hooks": [self._progress_hook],
+            "outtmpl": filename_template,
             "quiet": True,
             "no_warnings": True,
             "restrictfilenames": False,
@@ -335,6 +371,7 @@ class Downloader:
             "continuedl": True,         # Resume partial downloads (.part files)
             "retries": 3,              # Retry on network errors
             "fragment_retries": 3,     # Retry per fragment (DASH/HLS)
+            **self.PARALLEL_OPTIONS,
         }
 
         # Metadata postprocessors (embed metadata)
@@ -392,36 +429,28 @@ class Downloader:
                 # Insert compression before metadata embedding
                 ydl_opts["postprocessors"].insert(0, compression_pp)
 
-        # Execute download
+        return self._run_attempts(url, format_type, audio_format, ydl_opts)
+
+    def _run_attempts(self, url: str, format_type: str, audio_format: str, ydl_opts: dict) -> dict:
+        """Run yt-dlp, asking again for a fresh link when the site refuses one."""
         self.status_callback(t("backend.fetching_info"))
         self.progress_callback(0.0)
 
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-
-                # Use the actual filepath from yt-dlp instead of reconstructing it
-                # This handles filename sanitization correctly
-                filepath = ydl.prepare_filename(info)
-
-                # For audio conversion, update extension
-                if format_type == "audio":
-                    filepath = os.path.splitext(filepath)[0] + f".{audio_format}"
-
-                self.progress_callback(100.0)
-                log.info(f"Download successful: {filepath}")
-
-                if format_type == "audio":
-                    success_msg = t("backend.download_success_audio", filepath=filepath)
-                else:
-                    success_msg = t("backend.download_success_mp4", filepath=filepath)
-
-                self.status_callback(success_msg)
-                return {
-                    "success": True,
-                    "message": success_msg,
-                    "filepath": filepath,
-                }
+            for attempt in range(1, self.ATTEMPTS + 1):
+                opts = dict(ydl_opts)
+                if attempt == self.ATTEMPTS:
+                    del opts["concurrent_fragment_downloads"], opts["extractor_args"]
+                try:
+                    return self._attempt_download(url, format_type, audio_format, opts, attempt)
+                except (yt_dlp.utils.DownloadError, ValueError) as e:
+                    if attempt == self.ATTEMPTS or not self._is_refusal(e):
+                        raise
+                    if self._cancelled:
+                        raise yt_dlp.utils.DownloadCancelled() from e
+                    log.warning(f"Refused by the site, attempt {attempt}: {e}")
+                    self.status_callback(t("backend.retrying", attempt=attempt + 1,
+                                           total=self.ATTEMPTS))
 
         except yt_dlp.utils.DownloadCancelled:
             log.info("Download cancelled by user")
@@ -431,9 +460,9 @@ class Downloader:
                 "message": t("backend.download_cancelled"),
                 "filepath": "",
             }
-        except yt_dlp.utils.DownloadError as e:
+        except (yt_dlp.utils.DownloadError, ValueError) as e:
             log.error(f"yt-dlp DownloadError: {e}", exc_info=True)
-            msg = t("backend.download_error_private")
+            msg = self._describe_error(e)
             self.status_callback(f"Erreur : {msg}")
             return {"success": False, "message": msg, "filepath": ""}
         except OSError as e:
@@ -446,3 +475,49 @@ class Downloader:
             msg = t("backend.download_error_generic", error=str(e))
             self.status_callback(f"Erreur : {msg}")
             return {"success": False, "message": msg, "filepath": ""}
+
+    def _attempt_download(self, url: str, format_type: str, audio_format: str,
+                          opts: dict, attempt: int) -> dict:
+        """One try, with its partial files in a folder deleted afterwards."""
+        self._attempt = attempt
+        self._last_report = float("-inf")
+
+        def hook(d: dict):
+            # Threads of an abandoned attempt may still be downloading: stop them.
+            if attempt != self._attempt:
+                raise yt_dlp.utils.DownloadCancelled()
+            self._progress_hook(d)
+
+        partial_dir = tempfile.mkdtemp(prefix=".partiel-", dir=self.output_dir)
+        opts["progress_hooks"] = [hook]
+        opts["paths"] = {"home": self.output_dir, "temp": partial_dir}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+
+                # Use the actual filepath from yt-dlp instead of reconstructing it
+                # This handles filename sanitization correctly
+                filepath = ydl.prepare_filename(info)
+
+            # For audio conversion, update extension
+            if format_type == "audio":
+                filepath = os.path.splitext(filepath)[0] + f".{audio_format}"
+
+            self.progress_callback(100.0)
+            log.info(f"Download successful: {filepath}")
+
+            if format_type == "audio":
+                success_msg = t("backend.download_success_audio", filepath=filepath)
+            else:
+                success_msg = t("backend.download_success_mp4", filepath=filepath)
+
+            self.status_callback(success_msg)
+            return {"success": True, "message": success_msg, "filepath": filepath}
+        finally:
+            shutil.rmtree(partial_dir, ignore_errors=True)
+
+    @staticmethod
+    def _is_refusal(error: Exception) -> bool:
+        """True when the site turned the link down (yt-dlp may surface it either way)."""
+        text = str(error)
+        return "HTTP Error 403" in text or "closed file" in text

@@ -2,7 +2,7 @@
 
 Application desktop Windows pour télécharger des vidéos en **MP4** (vidéo) ou
 **MP3 / M4A / FLAC / WAV / OGG** (audio), depuis YouTube, TikTok, Instagram,
-Vimeo, Twitch et 1000+ sites — interface **Terminal Neon Mauve**.
+Vimeo, Twitch et 1000+ sites — interface **« Noir braise »** avec sa mascotte en particules.
 
 Le moteur de téléchargement est [yt-dlp](https://github.com/yt-dlp/yt-dlp) ;
 l'interface est rendue en HTML/CSS/JS dans une fenêtre native via
@@ -11,9 +11,8 @@ l'interface est rendue en HTML/CSS/JS dans une fenêtre native via
 ## Prérequis
 
 - **Python 3.9+**
-- **FFmpeg** dans le PATH (requis pour l'audio et la fusion vidéo)
-  - Téléchargement : https://ffmpeg.org/download.html
-  - Vous utilisez l'exécutable packagé (.exe) ? Voir [docs/POST_INSTALL.md](docs/POST_INSTALL.md)
+- **FFmpeg** dans le PATH, pour lancer depuis les sources (`winget install ffmpeg`)
+  - L'exécutable (.exe) l'inclut déjà : voir [docs/POST_INSTALL.md](docs/POST_INSTALL.md)
 - **WebView2 Runtime** (préinstallé sur Windows 10/11)
 
 ## Installation (développement)
@@ -70,7 +69,7 @@ tests/                   tests
 
 | Problème | Solution |
 |----------|----------|
-| « FFmpeg non détecté » | Installez FFmpeg et ajoutez-le au PATH |
+| « FFmpeg est introuvable » | Depuis les sources : installez FFmpeg. Avec l'exe : récupérez la dernière version |
 | La fenêtre ne s'ouvre pas | Installez le WebView2 Runtime (Microsoft) |
 | « Vidéo non disponible » | Vidéo privée, supprimée ou géo-restreinte |
 | Permission refusée | Changez le dossier de destination |

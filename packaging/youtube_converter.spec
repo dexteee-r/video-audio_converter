@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller spec — YouTube Converter (Terminal Neon Mauve, pywebview).
+PyInstaller spec — YouTube Converter (pywebview).
 Builds dist/YouTubeConverter.exe.
 
 Run from the PROJECT ROOT:
@@ -8,6 +8,7 @@ Run from the PROJECT ROOT:
 """
 
 import os
+import shutil
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 # Spec paths are resolved relative to the spec file's directory, so anchor
@@ -24,6 +25,14 @@ for pkg in ('webview', 'clr_loader', 'pythonnet', 'proxy_tools'):
     datas += d
     binaries += b
     hiddenimports += h
+
+# FFmpeg ships inside the exe: most PCs don't have it, and without it YouTube
+# downloads fail (picture and sound arrive as separate streams). yt-dlp works
+# without ffprobe, so only ffmpeg.exe is bundled. Never build without it.
+ffmpeg_exe = os.environ.get('FFMPEG_EXE') or shutil.which('ffmpeg')
+if not ffmpeg_exe:
+    raise SystemExit('FFmpeg not found: add it to PATH or set FFMPEG_EXE.')
+binaries += [(ffmpeg_exe, 'ffmpeg')]
 
 # Bundle package resources (frontend + translations) preserving structure so
 # config.paths.resource_path() resolves them under youtube_converter/resources.
@@ -64,7 +73,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=[],
+    upx_exclude=['ffmpeg.exe'],
     runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,

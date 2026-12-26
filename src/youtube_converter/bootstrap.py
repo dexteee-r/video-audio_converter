@@ -36,6 +36,19 @@ class _ExternalYtdlpFinder:
         return None
 
 
+def bootstrap_ffmpeg_path():
+    """
+    Put the FFmpeg shipped inside the .exe first on PATH, where both yt-dlp and
+    Downloader.check_ffmpeg() look for it. No-op when running from source.
+    """
+    bundle = getattr(sys, "_MEIPASS", None)
+    if not bundle:
+        return
+    folder = os.path.join(bundle, "ffmpeg")
+    if os.path.isdir(folder):
+        os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
+
+
 def bootstrap_ytdlp_path():
     """
     If an externally-updated yt_dlp exists, make it take precedence over the

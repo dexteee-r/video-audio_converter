@@ -1,7 +1,7 @@
 # Guide de compilation (.exe)
 
 Crée un exécutable Windows autonome `dist/YouTubeConverter.exe` à partir de la
-version pywebview (Terminal Neon Mauve).
+version pywebview.
 
 ## Prérequis
 
@@ -11,7 +11,9 @@ version pywebview (Terminal Neon Mauve).
    pip install -e ".[build]"
    ```
 3. **WebView2 Runtime** sur la machine cible (préinstallé sur Win 10/11).
-4. **FFmpeg** sur la machine cible (audio + fusion vidéo), dans le PATH.
+4. **FFmpeg** sur la machine **qui compile** : dans le PATH, ou désigné par la
+   variable `FFMPEG_EXE`. Il est embarqué dans l'exe (build GPL) ; la compilation
+   s'arrête s'il est introuvable.
 
 ## Build
 
@@ -49,6 +51,7 @@ recompilez (la spec référence `packaging/icon/icon.ico`).
 - Le package `youtube_converter` (compilé)
 - Les resources : `resources/web/` (frontend) et `resources/translations/`
 - yt-dlp et ses extracteurs
+- `ffmpeg.exe` (sans `ffprobe` : yt-dlp s'en passe)
 
 ## Ce qui est créé au premier lancement (dans %APPDATA%)
 
@@ -63,9 +66,21 @@ recompilez (la spec référence `packaging/icon/icon.ico`).
 | `Accès refusé` sur `YouTubeConverter.exe` | L'app tourne encore — fermez-la |
 | `script ... __main__.py not found` | Lancer depuis la racine (la spec s'auto-ancre via `SPECPATH`) |
 | La fenêtre ne s'ouvre pas sur la cible | Installer le WebView2 Runtime (Microsoft) |
-| Audio/fusion KO sur la cible | Installer FFmpeg dans le PATH |
+| `FFmpeg not found` pendant le build | Ajouter FFmpeg au PATH ou définir `FFMPEG_EXE` |
+
+## Publier une version
+
+1. Mettre à jour yt-dlp : `pip install -U yt-dlp`.
+2. Changer le numéro dans `pyproject.toml` et `src/youtube_converter/__init__.py`.
+3. Lancer les tests, puis compiler et essayer l'exe.
+4. Publier l'exe **avec `packaging/FFmpeg-LICENSE.txt`** (obligation de la licence GPL).
+   Si la version de FFmpeg change, mettre à jour la version et les liens de ce fichier.
+
+```bash
+gh release create vX.Y.Z dist/YouTubeConverter.exe packaging/FFmpeg-LICENSE.txt --title "vX.Y.Z"
+```
 
 ## Taille / mémoire indicatives
 
-- Exécutable : ~20 Mo
+- Exécutable : ~90 Mo (dont FFmpeg)
 - RAM au lancement : process hôte léger + processus `msedgewebview2` (rendu)

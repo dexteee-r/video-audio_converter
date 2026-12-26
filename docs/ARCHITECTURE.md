@@ -37,7 +37,7 @@ src/youtube_converter/
 ├── config/            # settings, constants, single theme, path resolution
 ├── utils/             # logging, i18n
 └── resources/
-    ├── web/           # index.html, style.css, app.js (Terminal Neon Mauve)
+    ├── web/           # index.html, style.css, app.js (logic), da.js + mascot.js, fonts/
     └── translations/  # fr / en / es / de
 ```
 
@@ -52,8 +52,14 @@ src/youtube_converter/
   marshals progress/status back to the JS UI via `window.evaluate_js`.
 - **i18n**: UI strings live in `resources/translations/*.json` and are applied to
   the DOM live (no restart needed) via `data-i18n` attributes.
-- **Single theme**: Terminal Neon Mauve. Colors centralized in `config/theme.py`
-  and `resources/web/style.css`.
+- **Single theme**: « Noir braise » (same identity as the web version). Colors live
+  in `resources/web/style.css`. `app.js` holds the logic; `da.js` only watches it
+  to drive the mascot and the meter. Scripts are classic (no ES modules).
+- **Downloads**: split and fetched over 4 connections, because YouTube throttles
+  each one. A refused fragment fails the attempt (never a silent gap); a 403 is
+  retried with a fresh link, the last try on a single connection. Partial files
+  live in a `.partiel-*` folder removed after each attempt, so a stopped
+  download starts again from zero.
 
 ## Build
 

@@ -1,5 +1,8 @@
 # Brief de contexte — Refonte UX « YouTube Converter »
 
+> **Archive** : le thème décrit ici (« Terminal Neon Mauve ») a été remplacé le 2026-12-26
+> par « Noir braise ».
+
 > À coller en début de session à un Claude orienté **design / UX**. Tout ce qui suit
 > décrit l'état **réel** du code (vérifié), pas une intention. Les anciens documents
 > `docs/design/GUI_SYSTEM_DESCRIPTION.md` et `FILE_CONTEXT.md` sont **PÉRIMÉS** (ils
